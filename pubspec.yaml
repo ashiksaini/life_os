@@ -1,19 +1,88 @@
 name: life_os
-description: "Personal life tracking system with insights"
+description: "Couple's Life Manager — personal life tracking system with insights"
 publish_to: 'none'
 version: 0.1.0
 
 environment:
-  sdk: ^3.10.8
+  sdk: ^3.7.1
 
 dependencies:
   flutter:
     sdk: flutter
 
+  # State Management
+  flutter_bloc: ^9.1.0
+  hydrated_bloc: ^10.0.0
+
+  # Dependency Injection
+  get_it: ^8.0.3
+  injectable: ^2.5.0
+
+  # Code Generation Annotations
+  freezed_annotation: ^3.0.0
+  json_annotation: ^4.9.0
+
+  # Local Database (Drift / SQLite)
+  drift: ^2.25.0
+  sqlite3_flutter_libs: ^0.5.30
+  path_provider: ^2.1.5
+  path: ^1.9.1
+
+  # Networking
+  dio: ^5.8.0
+  connectivity_plus: ^6.1.4
+
+  # Backend (Supabase)
+  supabase_flutter: ^2.9.0
+
+  # Push Notifications (FCM)
+  firebase_core: ^3.13.0
+  firebase_messaging: ^15.2.3
+
+  # Local Notifications
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+
+  # Routing
+  auto_route: ^9.3.0
+
+  # Theming
+  google_fonts: ^6.2.1
+
+  # Utilities
+  uuid: ^4.5.1
+  intl: ^0.20.2
+
+  # Logging / Observability
+  talker: ^4.7.0
+  talker_bloc_logger: ^4.7.0
+  talker_dio_logger: ^4.7.0
+
+  # Environment Config
+  envied: ^1.1.1
+
+  # Feature Flags
+  growthbook_sdk_flutter: ^4.2.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
+
+  # Code Generators
+  build_runner: ^2.4.14
+  freezed: ^3.0.3
+  json_serializable: ^6.9.4
+  drift_dev: ^2.25.0
+  auto_route_generator: ^9.3.0
+  injectable_generator: ^2.7.0
+  envied_generator: ^1.1.1
+
+  # Linting
+  very_good_analysis: ^7.0.0
+
+  # Testing
+  bloc_test: ^10.0.0
+  mocktail: ^1.0.4
 
 flutter:
   uses-material-design: true
