@@ -1,0 +1,97 @@
+---
+description: Enforces data layer conventions — offline-first repository implementations, Drift DAOs, Supabase remote datasources, model serialization, and strict cross-feature isolation.
+globs: lib/data/**/*.dart
+---
+
+# Data Layer Rules
+
+The data layer implements domain repository contracts. It handles local persistence (Drift), remote communication (Supabase), and offline-first sync logic.
+
+## Dependency Direction
+
+- Depends on **domain** (implements abstract repository contracts)
+- NEVER imports from `lib/presentation/`
+
+## Cross-Feature Isolation
+
+`data/{featureA}/` CANNOT import from `data/{featureB}/`.
+
+If a repository implementation needs data from another feature, inject the OTHER feature's **domain repository contract** (abstract class) — never the concrete DAO or datasource.
+
+## Models
+
+- Annotate with `@freezed` + `@JsonSerializable`
+- Use `@JsonKey(name: 'snake_case')` for Supabase column mapping
+- Must have `toEntity()` method and `static fromEntity()` factory for layer conversion
+- Location: `lib/data/{feature}/models/{name}_model.dart`
+
+```dart
+@freezed
+class TodoModel with _$TodoModel {
+  const factory TodoModel({
+    required String id,
+    required String title,
+    @JsonKey(name: 'is_completed') required bool isCompleted,
+    @JsonKey(name: 'created_by') required String createdBy,
+    @JsonKey(name: 'created_at') required DateTime createdAt,
+    @JsonKey(name: 'updated_at') required DateTime updatedAt,
+  }) = _TodoModel;
+
+  const TodoModel._();
+  factory TodoModel.fromJson(Map<String, dynamic> json) => _$TodoModelFromJson(json);
+
+  TodoItem toEntity() => TodoItem(id: id, title: title, /* ... */);
+  static TodoModel fromEntity(TodoItem e) => TodoModel(id: e.id, title: e.title, /* ... */);
+}
+```
+
+## DAOs (Local Datasource)
+
+- Annotate with `@DriftAccessor(tables: [TableName])`
+- Provide these methods:
+  - `watch*()` — reactive streams
+  - `getUnsynced()` — items where `isSynced == false`
+  - `upsert()` — insert or replace
+  - `markSynced()` — set `isSynced = true` after successful remote sync
+  - `delete()`
+- Location: `lib/data/{feature}/datasources/{name}_dao.dart`
+
+## Remote Datasources
+
+- Depend on `SupabaseClient`
+- Handle `PostgrestException` and map to `ServerException`
+- Location: `lib/data/{feature}/datasources/{name}_remote_datasource.dart`
+
+## Repository Implementations
+
+- Constructor takes: `DAO`, `RemoteDataSource`, `NetworkInfo`
+- Implement the domain's abstract repository contract
+- **Offline-first pattern**:
+  1. Read from DAO streams (local-first reads)
+  2. Write to DAO with `isSynced: false` (local-first writes)
+  3. Catch exceptions and map to `Failure`
+- Location: `lib/data/{feature}/repositories/{name}_repository_impl.dart`
+
+```dart
+class TodoRepositoryImpl implements TodoRepository {
+  TodoRepositoryImpl(this._dao, this._remote, this._networkInfo);
+  final TodoDao _dao;
+  final TodoRemoteDataSource _remote;
+  final NetworkInfo _networkInfo;
+
+  @override
+  Stream<List<TodoItem>> watchAll(String householdId) =>
+      _dao.watchByHousehold(householdId)
+          .map((rows) => rows.map((r) => r.toEntity()).toList());
+
+  @override
+  Future<Result<void>> add(TodoItem item) async {
+    try {
+      await _dao.upsert(TodoModel.fromEntity(item));
+      return const Success(null);
+    } catch (e) {
+      return Failure(CacheFailure(e.toString()));
+    }
+  }
+}
+```

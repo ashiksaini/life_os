@@ -1,0 +1,71 @@
+---
+description: Enforces presentation layer conventions — BLoC patterns, sealed events/states, page routing, theming, cross-feature isolation, and feature-flag-driven navigation.
+globs: lib/presentation/**/*.dart
+---
+
+# Presentation Layer Rules
+
+The presentation layer contains UI, BLoCs, pages, and widgets. It communicates with the domain layer exclusively through usecases injected into BLoCs.
+
+## Dependency Direction
+
+- Depends on **domain** only (via BLoCs injecting usecases)
+- NEVER imports from `lib/data/`
+- No `package:supabase_flutter` or `package:drift` imports
+
+## Cross-Feature Isolation
+
+`presentation/{featureA}/` CANNOT import from `presentation/{featureB}/`.
+
+If a BLoC needs data from another feature, inject the OTHER feature's **usecase from domain/** — never another BLoC or widget.
+
+**Exception**: `presentation/shared/widgets/` can be imported by any feature for common UI components.
+
+## BLoCs
+
+- Events and States as Dart 3 **sealed classes** in a **single file**
+- Use `switch` expressions for exhaustive pattern matching in handlers
+- Inject usecases via constructor, NOT repositories
+- Location: `lib/presentation/{feature}/bloc/{name}_bloc.dart`
+
+```dart
+sealed class TodoEvent { const TodoEvent(); }
+final class TodoLoadRequested extends TodoEvent { const TodoLoadRequested(); }
+final class TodoToggleRequested extends TodoEvent {
+  const TodoToggleRequested(this.id);
+  final String id;
+}
+
+sealed class TodoState { const TodoState(); }
+final class TodoInitial extends TodoState { const TodoInitial(); }
+final class TodoLoaded extends TodoState {
+  const TodoLoaded(this.items);
+  final List<TodoItem> items;
+}
+final class TodoFailure extends TodoState {
+  const TodoFailure(this.message);
+  final String message;
+}
+```
+
+## HydratedBloc
+
+For state that must survive app kills (e.g., `TimerBloc`), extend `HydratedBloc` and implement `fromJson`/`toJson`.
+
+## Pages
+
+- Annotate with `@RoutePage()` for auto_route code generation
+- Wrap with `BlocProvider` at the page level
+- Access theme via `Theme.of(context).extension<LifeOsThemeExtension>()!`
+- Location: `lib/presentation/{feature}/pages/{name}_page.dart`
+
+## Widgets
+
+- Prefer `StatelessWidget`
+- Accept data via constructor parameters
+- Dispatch events via `context.read<Bloc>().add(Event)`
+- Location: `lib/presentation/{feature}/widgets/{name}_widget.dart`
+
+## HomePage & Feature Flags
+
+Filter visible navigation items by `FeatureFlagService.isEnabled()` so only flagged-on features appear in the bottom nav or dashboard grid. Features with their flag off in GrowthBook must not be visible or navigable.

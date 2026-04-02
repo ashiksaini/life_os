@@ -1,0 +1,69 @@
+---
+description: Master orchestrator enforcing Clean Architecture boundaries, cross-feature isolation, build conventions, feature flags, and flavor management across the entire LifeOS codebase.
+alwaysApply: true
+---
+
+# LifeOS Master Orchestrator
+
+## Layer Dependency Rule
+
+Presentation -> Domain <- Data. Domain depends on NOTHING external.
+
+```
+lib/presentation/  -->  lib/domain/  <--  lib/data/
+                        (pure Dart)
+```
+
+## Cross-Feature Isolation
+
+Features within `data/` and `presentation/` are **SILOS**:
+- `data/todo/` CANNOT import from `data/timer/` or any other `data/{feature}/`
+- `presentation/todo/` CANNOT import from `presentation/timer/` or any other `presentation/{feature}/`
+- Exception: `presentation/shared/widgets/` may be imported by any presentation feature
+
+Cross-feature communication is ONLY allowed through the **domain layer**:
+- `domain/timer/usecases/` CAN import `domain/todo/repositories/` (abstract contract)
+- A bloc needing data from another feature injects the OTHER feature's usecase, never its bloc or widget
+
+## Import Bans
+
+- No `import 'package:supabase_flutter'` in `lib/domain/`
+- No `import 'package:drift'` in `lib/domain/`
+- No `import 'package:flutter/material.dart'` in `lib/domain/` or `lib/data/`
+
+## Feature Build Order
+
+New features MUST be built in this order:
+1. **Domain** first (entity, repository contract, usecases)
+2. **Data** second (model, DAO, remote datasource, repository impl)
+3. **Presentation** last (bloc, page, widgets)
+
+## Code Gen
+
+After creating or modifying any file with `@freezed`, `@DriftDatabase`, `@DriftAccessor`, `@AutoRouterConfig`, `@InjectableInit`, or `@Envied`, run:
+
+```bash
+dart run build_runner build --delete-conflicting-outputs
+```
+
+## Conventions
+
+- All entities use `@freezed` (no JSON serialization)
+- All data models use `@freezed` + `@JsonSerializable`
+- All blocs use Dart 3 sealed classes for events and states in a **single file**
+- UseCase pattern: one class per use case, extends `UseCase<T, Params>`
+- After each phase, run `dart analyze` (zero warnings required)
+
+## Feature Flags
+
+Every feature route MUST have a `FeatureFlagGuard` with the matching `FeatureFlags` constant. The `HomePage` must filter nav items by `FeatureFlagService.isEnabled()`. No feature should be accessible if its flag is off in GrowthBook.
+
+## Flavors
+
+3 entry points: `main_dev.dart`, `main_sit.dart`, `main_prod.dart`. Each calls `bootstrap(Flavor.dev/sit/prod)`.
+
+```bash
+flutter run --flavor dev -t lib/main_dev.dart
+flutter run --flavor sit -t lib/main_sit.dart
+flutter run --flavor prod -t lib/main_prod.dart
+```

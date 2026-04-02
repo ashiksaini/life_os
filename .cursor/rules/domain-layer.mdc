@@ -1,0 +1,77 @@
+---
+description: Enforces purity of the domain layer — zero external packages, cross-feature communication hub, and strict entity/repository/usecase conventions.
+globs: lib/domain/**/*.dart
+---
+
+# Domain Layer Rules
+
+The domain layer contains pure business logic. It is the innermost layer and has ZERO external dependencies.
+
+## Allowed Imports
+
+ONLY these imports are permitted:
+- `dart:core`
+- `dart:async`
+- `package:freezed_annotation/freezed_annotation.dart`
+- `lib/core/result/result.dart`
+- `lib/core/usecases/usecase.dart`
+- `lib/core/error/failures.dart`
+
+NO other packages. No Flutter, no Supabase, no Drift, no third-party SDKs.
+
+## Cross-Feature Communication Hub
+
+Domain is the **ONLY** layer where features may import from each other:
+- `domain/timer/usecases/` CAN import `domain/todo/repositories/` to access todo data
+- This is how cross-feature flows are wired cleanly without coupling data or presentation layers
+
+## Entities
+
+- Annotate with `@freezed`
+- No JSON serialization (`toJson`/`fromJson`) — pure domain concepts
+- Location: `lib/domain/{feature}/entities/{name}.dart`
+
+```dart
+@freezed
+class TodoItem with _$TodoItem {
+  const factory TodoItem({
+    required String id,
+    required String title,
+    // ... domain fields only
+  }) = _TodoItem;
+}
+```
+
+## Repository Contracts
+
+- Abstract classes only (no implementations)
+- Methods return `Future<Result<T>>` or `Stream<List<T>>`
+- Location: `lib/domain/{feature}/repositories/{name}_repository.dart`
+
+```dart
+abstract class TodoRepository {
+  Stream<List<TodoItem>> watchAll(String householdId);
+  Future<Result<void>> add(TodoItem item);
+  Future<Result<void>> toggle(String id);
+}
+```
+
+## Use Cases
+
+- One class per use case
+- Extends `UseCase<ReturnType, ParamsType>`
+- Single `call()` method
+- Params is a simple Dart class or `NoParams`
+- A usecase MAY depend on repository contracts from OTHER features (cross-feature)
+- Location: `lib/domain/{feature}/usecases/{verb}_{noun}.dart`
+
+```dart
+class AddTodo extends UseCase<void, AddTodoParams> {
+  AddTodo(this._repository);
+  final TodoRepository _repository;
+
+  @override
+  Future<Result<void>> call(AddTodoParams params) =>
+      _repository.add(params.item);
+}
+```

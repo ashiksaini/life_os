@@ -1,0 +1,86 @@
+---
+description: Enforces conventions for the core layer — DI, routing, theme, sync, notifications, env, logging, database tables, error types, and feature flags.
+globs: lib/core/**/*.dart
+---
+
+# Core Layer Rules
+
+The core layer is the shared foundation used by domain, data, and presentation layers.
+
+## Ownership
+
+This layer owns:
+- Dependency injection (`di/`)
+- Routing (`router/`)
+- Theme engine (`theme/`)
+- Sync engine (`sync/`)
+- Notifications (`notifications/`)
+- Environment config (`config/`)
+- Logging (`logger/`)
+- Database tables and database class (`database/`)
+- Error types (`error/`)
+- Result type (`result/`)
+- UseCase base class (`usecases/`)
+- Feature flags (`feature_flags/`)
+
+## Key File Rules
+
+### result/result.dart
+Sealed `Result<T>` with `Success<T>` and `Failure<T>`. No external packages — pure Dart 3 sealed classes.
+
+### error/failures.dart
+Sealed `AppFailure` with `CacheFailure`, `ServerFailure`, `NetworkFailure`.
+
+### usecases/usecase.dart
+Abstract `UseCase<T, Params>` with a single `call()` method. Also provides `NoParams` class.
+
+### config/flavor.dart
+`enum Flavor { dev, sit, prod }`
+
+### config/env_dev.dart, env_sit.dart, env_prod.dart
+Each uses `@Envied(path: '.env.{flavor}', obfuscate: true)` with fields: `supabaseUrl`, `supabaseAnonKey`, `growthbookClientKey`.
+
+### config/app_config.dart
+Holds resolved config: `supabaseUrl`, `supabaseAnonKey`, `growthbookClientKey`, `flavor`. Has a `static AppConfig resolve(Flavor flavor)` factory. Set once in `bootstrap()`.
+
+### logger/
+Single `Talker` instance. Wire `TalkerBlocObserver` for BLoC event/state logging and `TalkerDioLogger` for network logging.
+
+### database/tables/
+Every Drift `Table` MUST include:
+```dart
+BoolColumn get isSynced => boolean().withDefault(const Constant(false)).named('is_synced')();
+```
+
+### database/app_database.dart
+`@DriftDatabase(tables: [...], daos: [...])` — central database class listing all tables and DAOs.
+
+### theme/
+- `LifeOsThemeExtension` — custom theme extension with gender-specific colors/icons
+- `AppThemes.masculine()` / `AppThemes.feminine()` — two complete ThemeData factories
+- `ThemeCubit` — `HydratedCubit<String>` persisting theme choice across restarts
+
+### router/
+- `@AutoRouterConfig` with all feature routes
+- `AuthGuard extends AutoRouteGuard` — redirects to login if unauthenticated
+- `FeatureFlagGuard extends AutoRouteGuard` — checks `FeatureFlagService.isEnabled(key)`, redirects to `HomeRoute` if flag is off
+
+### sync/
+Query DAOs for `isSynced == false`, batch upsert to Supabase, then mark synced on success.
+
+### di/
+`@InjectableInit`. Register: `AppDatabase`, DAOs, remote datasources, repositories, usecases, blocs.
+
+### feature_flags/feature_flag_service.dart
+Wraps GrowthBook SDK. `init()` called during bootstrap using `config.growthbookClientKey`. Provides `isEnabled(String key) -> bool`. Caches flags locally.
+
+### feature_flags/feature_flags.dart
+Abstract class with `static const String` for every feature key:
+```dart
+abstract class FeatureFlags {
+  static const todo = 'todo';
+  static const dailyLog = 'daily_log';
+  static const timer = 'timer';
+  // ... all features
+}
+```
